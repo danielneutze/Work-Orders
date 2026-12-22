@@ -192,7 +192,7 @@ export async function saveProperty(id, data) {
 export const deleteProperty = (id) => deleteDoc(doc(db, "properties", id));
 
 // ---------- Requests ----------
-export async function submitRequest({ propertyId, teamId, text, urgency, guests, files }) {
+export async function submitRequest({ propertyId, teamId, equipmentId, text, urgency, guests, files }) {
   const photos = [];
   for (const f of files || []) {
     const path = `requests/${me()}/${Date.now()}-${safeName(f.name)}`;
@@ -200,7 +200,7 @@ export async function submitRequest({ propertyId, teamId, text, urgency, guests,
     photos.push(path);
   }
   await addDoc(collection(db, "requests"), {
-    by: me(), byName: myName(), propertyId, teamId: teamId || "", text, urgency, guests: !!guests, photos,
+    by: me(), byName: myName(), propertyId, teamId: teamId || "", ...equipFields({ equipmentId: equipmentId || "" }), text, urgency, guests: !!guests, photos,
     status: "new", jobId: "", createdAt: serverTimestamp(),
   });
 }
@@ -208,7 +208,8 @@ export async function acceptRequest(req, f) {
   const first = req.text.split(/\n/)[0].trim();
   const jobId = await createJob({
     title: f.title || (first.length > 70 ? first.slice(0, 67) + "…" : first),
-    teamId: f.teamId, propertyId: req.propertyId, assigneeUid: f.assigneeUid, due: f.due,
+    teamId: f.teamId, propertyId: f.propertyId ?? req.propertyId, assigneeUid: f.assigneeUid, due: f.due,
+    equipmentId: f.equipmentId !== undefined ? f.equipmentId : req.equipmentId || "",
     priority: req.urgency === "urgent" ? "urgent" : "normal",
     notes: `Request from ${req.byName}${req.guests ? " (guests staying)" : ""}:\n${req.text}${f.notes ? `\n\n${f.notes}` : ""}`,
     checklist: f.checklist || null,

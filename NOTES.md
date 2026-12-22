@@ -97,6 +97,7 @@ Mockups: the "Work Orders App Mockups" design canvas. Next stages, roughly in or
 
 ## Equipment visibility
 
-Only the owner and members of the shop team (`SHOP_TEAM` in config.js, default `shop`) see vehicles and
-equipment. Shop crew get an Equipment tab; the owner finds it under More. Other crews report problems with a
-request to the Mechanic shop team.
+Everyone signed in can read the unit list, so anyone can pick a vehicle when reporting a problem
+(request form → team "Mechanic shop" → Vehicle / equipment). Only the owner and members of the shop team
+(`SHOP_TEAM` in config.js, default `shop`) get the Equipment screens (history, costs, VIN) and can add or edit units.
+Shop crew get an Equipment tab; the owner finds it under More.

@@ -95,10 +95,11 @@ service cloud.firestore {
     }
 
     // ---- Vehicles and equipment ----
-    // Each unit belongs to the shop team (teamId). Shop members and the owner see and edit units;
+    // Each unit belongs to the shop team (teamId). Everyone signed in can read the list, so they can
+    // pick a vehicle when reporting a problem. Shop members and the owner add and edit units;
     // shop managers and the owner can delete them.
     match /equipment/{id} {
-      allow read: if inTeam(resource.data.teamId);
+      allow read: if active();
       allow create: if inTeam(request.resource.data.teamId);
       allow update: if inTeam(resource.data.teamId) && request.resource.data.teamId == resource.data.teamId;
       allow delete: if mgrOf(resource.data.teamId);

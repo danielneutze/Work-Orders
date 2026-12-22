@@ -229,7 +229,7 @@ function equipmentField(team, selected) {
 }
 function readingLine(u) {
   if (!u || u.reading == null) return "";
-  return `<div class="muted small">${Number(u.reading).toLocaleString()} ${u.meter === "hours" ? "hrs" : "mi"} · ${fmtDate(u.readingAt)}</div>`;
+  return `<div class="muted small">${Number(u.reading).toLocaleString()} ${u.meter === "hours" ? "hrs" : "mi"}${u.readingAt ? ` · ${fmtDate(u.readingAt)}` : ""}</div>`;
 }
 // Refresh the assignee list when the team changes.
 export function wireJobForm(form) {

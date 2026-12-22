@@ -111,14 +111,13 @@ function restartJobs() {
     jobUnsubs.push(u);
   });
 }
-// Equipment: the owner reads all; shop members read the shop team's units.
+// Equipment: everyone signed in loads the unit list so they can report a problem with a vehicle.
+// The Equipment screens (history, costs, VINs) are still only for the shop team and the owner.
 let equipUnsub = null, equipKey = "";
 function startEquipment() {
-  const key = canSeeEquipment() ? (isOwner() ? "*" : shopTeamId()) : "";
-  if (key === equipKey) return;
-  stopEquipment(); equipKey = key;
-  if (!key) return;
-  const q = key === "*" ? collection(db, "equipment") : query(collection(db, "equipment"), where("teamId", "==", key));
+  if (equipKey) return;
+  equipKey = "*";
+  const q = collection(db, "equipment");
   equipUnsub = onSnapshot(q, (snap) => {
     snap.docChanges().forEach((c) => {
       if (c.type === "removed") S.equipment.delete(c.doc.id); else S.equipment.set(c.doc.id, { id: c.doc.id, ...c.doc.data() });

@@ -222,3 +222,4 @@ details summary { cursor: pointer; font-weight: 600; color: var(--accent); }
 .stats .stat b { font: 700 22px var(--f-display); }
 .rows .r.rowlink { color: var(--ink); text-decoration: none; }
 .rows .r .right { text-align: right; white-space: nowrap; }
+.unit-line { margin: 0; font-weight: 600; }
