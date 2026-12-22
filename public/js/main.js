@@ -1,6 +1,6 @@
 // App start-up, navigation and screen switching.
 import { auth, onAuthStateChanged } from "./fb.js";
-import { S, onChange, startAll, stopAll, isMgr, isOwner, isStaff, closeJobDetail } from "./store.js";
+import { S, onChange, startAll, stopAll, isMgr, isOwner, isStaff, closeJobDetail, canSeeEquipment } from "./store.js";
 import { renderSignIn, ensureProfile, renderBlocked, signOut } from "./auth.js";
 import { esc, fmtClock, toast, errorText, closeSheet } from "./ui.js";
 import { ROLES } from "./config.js";
@@ -8,6 +8,7 @@ import * as Jobs from "./views/jobs.js";
 import * as Time from "./views/time.js";
 import * as Req from "./views/requests.js";
 import * as Admin from "./views/admin.js";
+import * as Equip from "./views/equipment.js";
 
 const root = document.getElementById("root");
 let shell = null; // { main, nav }
@@ -19,6 +20,8 @@ function routes() {
     { k: "jobs", label: "Jobs", icon: "wrench" },
     { k: "time", label: "Time", icon: "clock" },
   ];
+  // Shop crew get an Equipment tab; everyone else who can see it finds it under More.
+  if (!isOwner() && canSeeEquipment()) r.push({ k: "equipment", label: "Equipment", icon: "truck" });
   if (isMgr()) r.push({ k: "inbox", label: "Requests", icon: "inbox", badge: Req.inboxCount() });
   else r.push({ k: "report", label: "Report", icon: "alert" });
   r.push({ k: "more", label: "More", icon: "menu" });
@@ -28,6 +31,7 @@ function routes() {
 function current() {
   const h = location.hash.replace(/^#\/?/, "");
   if (h.startsWith("job/")) return { view: "job", id: h.slice(4) };
+  if (h.startsWith("unit/")) return { view: "unit", id: h.slice(5) };
   return { view: h || (isStaff() ? "jobs" : "report") };
 }
 
@@ -35,6 +39,7 @@ function moreView() {
   const p = S.profile;
   return `<div><p class="eyebrow">${esc(ROLES[p.role] || "")}</p><h2>${esc(p.name)}</h2></div>
     <nav class="menu" aria-label="More">
+      ${canSeeEquipment() ? `<a href="#/equipment">Equipment</a>` : ""}
       <a href="#/properties">Properties</a>
       <a href="#/checklists">Checklists</a>
       ${isOwner() ? `<a href="#/team">Team and people</a>` : ""}
@@ -53,6 +58,8 @@ function screen() {
     case "time": return Time.timeView();
     case "inbox": return isMgr() ? Req.inboxView() : Jobs.jobsView();
     case "report": return Req.requestFormView();
+    case "equipment": return Equip.equipmentView();
+    case "unit": return Equip.unitView(r.id);
     case "checklists": return Admin.checklistsView();
     case "properties": return Admin.propertiesView();
     case "team": return Admin.teamView();
@@ -67,11 +74,16 @@ const ICONS = {
   inbox: `<path d="M3 13h5l1.5 3h5L16 13h5"/><path d="M5 5h14l2 8v6H3v-6z"/>`,
   alert: `<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/>`,
   menu: `<path d="M4 7h16M4 12h16M4 17h16"/>`,
+  truck: `<path d="M3 16V8h11v8"/><path d="M14 11h4l3 3v2h-7"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/>`,
 };
 
 function navHtml() {
   const r = current();
-  const active = r.view === "job" ? "jobs" : ["properties", "checklists", "team"].includes(r.view) ? "more" : r.view;
+  const items0 = routes();
+  const hasEquipTab = items0.some((i) => i.k === "equipment");
+  const active = r.view === "job" ? "jobs"
+    : ["equipment", "unit"].includes(r.view) ? (hasEquipTab ? "equipment" : "more")
+    : ["properties", "checklists", "team"].includes(r.view) ? "more" : r.view;
   const items = routes();
   if (items.length < 2) return "";
   return `<div class="in" style="grid-template-columns:repeat(${items.length},1fr)">${items.map((i) => `<a href="#/${i.k}" ${active === i.k || (!r.view && i.k === items[0].k) ? `aria-current="page"` : ""}>
@@ -95,7 +107,7 @@ function render(force) {
   const so = document.getElementById("signOut");
   if (so) so.onclick = () => { stopAll(); Admin.stopAdmin(); signOut(auth); };
 }
-[Jobs, Time, Req, Admin].forEach((m) => m.setRerender(() => render()));
+[Jobs, Time, Req, Admin, Equip].forEach((m) => m.setRerender((force) => render(force)));
 onChange(() => render());
 document.addEventListener("focusout", () => setTimeout(() => { if (pending && !typing()) render(); }, 0));
 window.addEventListener("hashchange", () => { closeSheet(); render(true); window.scrollTo(0, 0); });
@@ -111,7 +123,7 @@ document.addEventListener("click", async (e) => {
   if (scrim && e.target === scrim) { closeSheet(); return; }
   const t = e.target.closest("[data-act]");
   if (!t || t.tagName === "INPUT") return;
-  for (const h of [Jobs.onJobsClick, Time.onTimeClick, Req.onRequestsClick, Admin.onAdminClick]) {
+  for (const h of [Jobs.onJobsClick, Time.onTimeClick, Req.onRequestsClick, Admin.onAdminClick, Equip.onEquipmentClick]) {
     if (await h(t, e)) return;
   }
 });
@@ -123,6 +135,7 @@ document.addEventListener("submit", async (e) => {
   e.preventDefault();
   for (const h of [Jobs.onJobsSubmit, Req.onRequestsSubmit]) if (await h(e.target)) return;
 });
+document.addEventListener("input", (e) => { Equip.onEquipmentInput(e.target); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeSheet(); });
 
 // ---------- Start ----------

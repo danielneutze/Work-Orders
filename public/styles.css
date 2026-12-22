@@ -207,3 +207,18 @@ details summary { cursor: pointer; font-weight: 600; color: var(--accent); }
 .signin .form-error { color: #ffb4ab; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 .clockbar, .clockcard { border: 1px solid var(--dark-line); }
+
+/* Equipment */
+.u-running { --stripe: var(--ok); } .u-shop { --stripe: var(--warn); } .u-down { --stripe: var(--danger); }
+.pill.u-running { background: color-mix(in srgb, var(--ok) 14%, var(--surface)); color: var(--ok); }
+.pill.u-shop { background: var(--warn-bg); color: var(--warn); }
+.pill.u-down { background: var(--danger); color: #fff; }
+.unit-tag { font-weight: 600; color: var(--ink); }
+.seg.seg3col { grid-template-columns: repeat(3, 1fr); }
+@media (max-width: 420px) { .seg.seg3col { grid-template-columns: repeat(3, 1fr); } }
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 460px) { .sheet .grid3 { grid-template-columns: 70px 1fr 1fr; } }
+.stats .stat { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.stats .stat b { font: 700 22px var(--f-display); }
+.rows .r.rowlink { color: var(--ink); text-decoration: none; }
+.rows .r .right { text-align: right; white-space: nowrap; }

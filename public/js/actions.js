@@ -3,7 +3,7 @@ import {
   db, storage, collection, doc, getDoc, setDoc, addDoc, updateDoc, deleteDoc,
   serverTimestamp, increment, runTransaction, writeBatch, ref, uploadBytes, deleteObject,
 } from "./fb.js";
-import { S, personName } from "./store.js";
+import { S, personName, shopTeamId, unitLabel } from "./store.js";
 import { shrinkImage, fileType, safeName } from "./ui.js";
 import { DEFAULT_TEAMS } from "./config.js";
 
@@ -30,6 +30,7 @@ export async function createJob(f) {
   const data = {
     number: jobNumber(),
     title: f.title, teamId: f.teamId, propertyId: f.propertyId || "",
+    ...equipFields(f),
     assigneeUid: f.assigneeUid || "", assigneeName: f.assigneeUid ? personName(f.assigneeUid) : "",
     due: f.due || "", priority: f.priority || "normal", notes: f.notes || "",
     status: "open",
@@ -48,8 +49,17 @@ export async function editJob(id, f) {
     title: f.title, teamId: f.teamId, propertyId: f.propertyId || "",
     assigneeUid: f.assigneeUid || "", assigneeName: f.assigneeUid ? personName(f.assigneeUid) : "",
     due: f.due || "", priority: f.priority || "normal", notes: f.notes || "",
+    ...equipFields(f),
     updatedAt: serverTimestamp(),
   });
+}
+
+// A shop job can point at one vehicle or piece of equipment. The label is copied
+// onto the job so people outside the shop still see what it was for.
+function equipFields(f) {
+  if (f.equipmentId === undefined) return {};
+  const u = f.equipmentId ? S.equipment.get(f.equipmentId) : null;
+  return { equipmentId: u ? u.id : "", equipmentLabel: u ? unitLabel(u) : "" };
 }
 
 export async function setStatus(id, status) {
@@ -235,3 +245,22 @@ export async function updatePerson(uid, patch) {
     if (inv && inv.exists()) await updateDoc(doc(db, "invites", key), { role: patch.role || p.role, teams: patch.teams || p.teams });
   }
 }
+
+// ---------- Equipment ----------
+export async function saveUnit(id, data) {
+  const r = id ? doc(db, "equipment", id) : doc(collection(db, "equipment"));
+  if (id) await updateDoc(r, { ...data, updatedAt: serverTimestamp() });
+  else await setDoc(r, { ...data, teamId: shopTeamId(), status: data.status || "running", reading: data.reading ?? null,
+    readingAt: data.reading != null ? Date.now() : null, readingByName: data.reading != null ? myName() : "",
+    createdAt: serverTimestamp(), createdBy: me(), updatedAt: serverTimestamp() });
+  return r.id;
+}
+export async function setUnitStatus(id, status) {
+  await updateDoc(doc(db, "equipment", id), { status, updatedAt: serverTimestamp() });
+}
+export async function logReading(id, reading) {
+  const n = Number(String(reading).replace(/[^\d.]/g, ""));
+  if (!(n >= 0)) throw new Error("Enter the number on the odometer or hour meter.");
+  await updateDoc(doc(db, "equipment", id), { reading: n, readingAt: Date.now(), readingBy: me(), readingByName: myName(), updatedAt: serverTimestamp() });
+}
+export const deleteUnit = (id) => deleteDoc(doc(db, "equipment", id));

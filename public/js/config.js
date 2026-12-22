@@ -23,6 +23,12 @@ export const DEFAULT_TEAMS = [
   { id: "shop", name: "Mechanic shop" },
 ];
 
+// The mechanic shop team. Only this team (and the owner) can see equipment.
+// If your shop team has a different id, set it here; otherwise the app finds a team named "...shop..." or "mechanic...".
+export const SHOP_TEAM = "shop";
+
+export const EQUIPMENT_TYPES = ["Truck", "Car", "Van", "Trailer", "Tractor", "Mower", "ATV / UTV", "Skid steer", "Excavator", "Generator", "Small engine", "Other"];
+
 export const ROLES = {
   owner: "Owner",
   manager: "Manager",

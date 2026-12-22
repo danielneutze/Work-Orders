@@ -24,7 +24,7 @@ A phone-first work order app for a property maintenance business with several cr
 | `public/js/actions.js` | Every database write (jobs, time, parts, files, requests, people) |
 | `public/js/auth.js` | Sign-in screens, first-time profile setup from invites |
 | `public/js/main.js` | Start-up, bottom tabs, routing (`#/jobs`, `#/job/<id>`, ...), event wiring |
-| `public/js/views/*.js` | One file per area: `jobs`, `time`, `requests`, `admin` (checklists, properties, team) |
+| `public/js/views/*.js` | One file per area: `jobs`, `time`, `requests`, `equipment`, `admin` (checklists, properties, team) |
 | `firestore.rules` | Who can read/write what. **Change this with care.** |
 | `storage.rules` | Who can upload/view photos and invoices |
 
@@ -51,6 +51,9 @@ the role and teams match the invite.
   partsTotal, minutesTotal, filesCount (running totals), requestId, requestPhotos[], timestamps
   - `jobs/{id}/parts/{id}`: name, qty, cost, by, byName, at
   - `jobs/{id}/files/{id}`: path (Storage), name, type, kind (before|after|invoice|photo), by, at
+- `equipment/{id}`: unit, type, name, year, make, model, vin, plate, meter (miles|hours), reading, readingAt,
+  readingByName, status (running|shop|down), usedBy (team id), notes, teamId (the shop team: who can see it)
+  - Jobs for a unit carry `equipmentId` and `equipmentLabel` (copied so non-shop people still see what it was).
 - `time/{id}`: uid, name, jobId, jobNumber, jobTitle, teamId, propertyId, start, end (ms), minutes, manual
 - `clock/{uid}`: the person's running clock (one job at a time)
 - `requests/{id}`: by, byName, propertyId, text, urgency (later|week|urgent), guests, photos[], status (new|accepted|declined), jobId
@@ -83,7 +86,7 @@ Mockups: the "Work Orders App Mockups" design canvas. Next stages, roughly in or
 2. Airbnb calendar sync (iCal per listing → turnover jobs; Cloud Function on a schedule).
 3. Notifications (texts/push for urgent requests, assignments, overdue).
 4. Reports + spreadsheet export (owner only), hourly rates.
-5. Mechanic shop: equipment list (shop + owner only), unit history, service by hours/miles, QR stickers.
+5. Mechanic shop: service schedules by hours/miles, QR stickers on units. (Equipment list and unit history are built.)
 6. Property status board, construction budgets/phases, vendors, timesheet approval.
 
 ## Known limits of this first version
@@ -91,3 +94,9 @@ Mockups: the "Work Orders App Mockups" design canvas. Next stages, roughly in or
 - Changing someone's role or teams takes effect for them after they reload the app.
 - Techs can see photos from any team's jobs if they have the file link (storage rules check staff, not team).
 - Offline: the app keeps working with weak signal and syncs later; photo uploads need a connection.
+
+## Equipment visibility
+
+Only the owner and members of the shop team (`SHOP_TEAM` in config.js, default `shop`) see vehicles and
+equipment. Shop crew get an Equipment tab; the owner finds it under More. Other crews report problems with a
+request to the Mechanic shop team.

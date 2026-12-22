@@ -1,5 +1,6 @@
 // Live data from Firestore, kept in memory. Screens read from S and re-render on change.
 import { db, collection, doc, onSnapshot, query, where } from "./fb.js";
+import { SHOP_TEAM } from "./config.js";
 
 export const S = {
   user: null,          // Firebase auth user
@@ -13,6 +14,7 @@ export const S = {
   inbox: new Map(),    // new requests (managers)
   myRequests: new Map(),
   myTime: new Map(),   // my time entries
+  equipment: new Map(), // vehicles and equipment (shop team + owner)
   ready: false,
 };
 
@@ -34,6 +36,14 @@ export const myTeams = () => (isOwner() ? [...S.teams.keys()] : (S.profile && S.
 export const canManageTeam = (t) => isOwner() || (role() === "manager" && myTeams().includes(t));
 export const teamName = (id) => (S.teams.get(id) || {}).name || "No team";
 export const propName = (id) => (S.props.get(id) || {}).name || "No property";
+// The shop team: the configured id if it exists, else a team whose name mentions shop or mechanic.
+export function shopTeamId() {
+  if (S.teams.has(SHOP_TEAM)) return SHOP_TEAM;
+  for (const [id, t] of S.teams) if (/shop|mechanic/i.test(t.name || "")) return id;
+  return SHOP_TEAM;
+}
+export const canSeeEquipment = () => isOwner() || (isStaff() && myTeams().includes(shopTeamId()));
+export const unitLabel = (u) => (u ? [u.unit, u.name].filter(Boolean).join(" · ") : "");
 export const personName = (uid) => (uid && S.people.get(uid) && S.people.get(uid).name) || (uid && S.user && uid === S.user.uid ? (S.profile && S.profile.name) || "You" : "");
 
 function listen(q, target, after) {
@@ -57,14 +67,15 @@ export function stopAll() {
   unsubs = [];
   stopJobs();
   closeJobDetail();
-  for (const k of ["teams", "props", "people", "lists", "jobs", "inbox", "myRequests", "myTime"]) S[k] = new Map();
+  for (const k of ["teams", "props", "people", "lists", "jobs", "inbox", "myRequests", "myTime", "equipment"]) S[k] = new Map();
+  stopEquipment();
   S.clock = null; S.ready = false;
 }
 
 export function startAll() {
   stopAll();
   const uid = S.user.uid;
-  listen(collection(db, "teams"), S.teams);
+  listen(collection(db, "teams"), S.teams, () => startEquipment());
   listen(collection(db, "properties"), S.props);
   listen(query(collection(db, "requests"), where("by", "==", uid)), S.myRequests);
   if (isStaff()) {
@@ -100,6 +111,22 @@ function restartJobs() {
     jobUnsubs.push(u);
   });
 }
+// Equipment: the owner reads all; shop members read the shop team's units.
+let equipUnsub = null, equipKey = "";
+function startEquipment() {
+  const key = canSeeEquipment() ? (isOwner() ? "*" : shopTeamId()) : "";
+  if (key === equipKey) return;
+  stopEquipment(); equipKey = key;
+  if (!key) return;
+  const q = key === "*" ? collection(db, "equipment") : query(collection(db, "equipment"), where("teamId", "==", key));
+  equipUnsub = onSnapshot(q, (snap) => {
+    snap.docChanges().forEach((c) => {
+      if (c.type === "removed") S.equipment.delete(c.doc.id); else S.equipment.set(c.doc.id, { id: c.doc.id, ...c.doc.data() });
+    });
+    changed();
+  }, (err) => { console.warn("equipment listener", err.code); changed(); });
+}
+function stopEquipment() { if (equipUnsub) equipUnsub(); equipUnsub = null; equipKey = ""; }
 function stopJobs() { jobUnsubs.forEach((u) => u()); jobUnsubs = []; jobMaps = []; }
 
 // Per-job details (parts, files, time), opened while a job screen is showing.

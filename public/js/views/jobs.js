@@ -1,5 +1,5 @@
 // Jobs list, job screen, and the new/edit job form.
-import { S, isMgr, isOwner, myTeams, canManageTeam, teamName, propName, jobDetail } from "../store.js";
+import { S, isMgr, isOwner, myTeams, canManageTeam, teamName, propName, jobDetail, shopTeamId, canSeeEquipment, unitLabel } from "../store.js";
 import * as A from "../actions.js";
 import { esc, money, fmtDate, fmtDay, fmtStamp, fmtMinutes, fmtClock, fmtTime, today, toast, errorText, sheet, closeSheet, confirmTap } from "../ui.js";
 import { storage, ref, getDownloadURL } from "../fb.js";
@@ -66,7 +66,7 @@ function card(j) {
     <div class="t-head"><span class="mono muted">${esc(j.number)}</span>
       <span class="row tight">${j.priority === "urgent" ? `<span class="pill urgent">Urgent</span>` : ""}<span class="pill ${st.cls}">${st.label}</span></span></div>
     <div class="t-title">${esc(j.title)}</div>
-    <div class="t-meta"><span>${esc(propName(j.propertyId))}</span>
+    <div class="t-meta">${j.equipmentLabel ? `<span class="unit-tag">${esc(j.equipmentLabel)}</span>` : ""}${j.propertyId || !j.equipmentLabel ? `<span>${esc(propName(j.propertyId))}</span>` : ""}
       ${j.assigneeName ? `<span>→ ${esc(j.assigneeName)}</span>` : `<span class="warn">Unassigned</span>`}
       ${j.due ? `<span class="${late ? "overdue" : ""}">${late ? "Overdue · " : "Due "}${fmtDay(j.due)}</span>` : ""}
       ${myTeams().length > 1 ? `<span>${esc(teamName(j.teamId))}</span>` : ""}</div>
@@ -100,7 +100,8 @@ export function jobView(id) {
       : j.status !== "done" ? `<button class="btn primary block" data-act="clock-in" data-id="${esc(id)}">${S.clock ? "Switch my clock to this job" : "Clock in on this job"}</button>` : ""}
     <div class="seg" role="group" aria-label="Status">${STATUS.map((s) => `<button class="${s.cls}" data-act="status" data-id="${esc(id)}" data-v="${s.k}" aria-pressed="${j.status === s.k}">${s.label}</button>`).join("")}</div>
     <section class="panel"><dl class="facts">
-      <div><dt>Property</dt><dd>${esc(p.name || "None")}${p.address ? `<div class="muted small">${esc(p.address)}</div>` : ""}</dd></div>
+      ${j.equipmentLabel && !p.name ? "" : `<div><dt>Property</dt><dd>${esc(p.name || "None")}${p.address ? `<div class="muted small">${esc(p.address)}</div>` : ""}</dd></div>`}
+      ${j.equipmentLabel ? `<div><dt>Vehicle / equipment</dt><dd>${canSeeEquipment() && j.equipmentId && S.equipment.has(j.equipmentId) ? `<a href="#/unit/${esc(j.equipmentId)}">${esc(j.equipmentLabel)}</a>${readingLine(S.equipment.get(j.equipmentId))}` : esc(j.equipmentLabel)}</dd></div>` : ""}
       <div><dt>Assigned to</dt><dd>${esc(j.assigneeName || "Unassigned")}</dd></div>
       <div><dt>Due</dt><dd class="${j.status !== "done" && j.due && j.due < today() ? "overdue" : ""}">${j.due ? fmtDay(j.due) : "No date"}</dd></div>
       <div><dt>Status</dt><dd><span class="pill ${st.cls}">${st.label}</span></dd></div></dl>
@@ -196,6 +197,7 @@ export function jobForm(j = {}, preset = {}) {
   return `<label class="lbl">What needs doing<input class="in" id="jTitle" name="title" required value="${esc(j.title || preset.title || "")}" placeholder="e.g. Turnover clean, leaking faucet"></label>
     <div class="grid2"><label class="lbl">Team<select class="in" id="jTeam" name="teamId" required>${teams.map((t) => `<option value="${esc(t)}" ${t === team ? "selected" : ""}>${esc(teamName(t))}</option>`).join("")}</select></label>
     <label class="lbl">Property<select class="in" id="jProp" name="propertyId"><option value="">None</option>${props.map((p) => `<option value="${esc(p.id)}" ${p.id === (j.propertyId || preset.propertyId) ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label></div>
+    ${equipmentField(team, j.equipmentId || preset.equipmentId)}
     <div class="grid2"><label class="lbl">Assigned to<select class="in" id="jWho" name="assigneeUid"><option value="">Unassigned</option>
       ${staffFor(team).map((p) => `<option value="${esc(p.id)}" ${p.id === j.assigneeUid ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>
     <label class="lbl">Due date<input class="in" id="jDue" type="date" name="due" value="${esc(j.due || preset.due || "")}"></label></div>
@@ -209,7 +211,25 @@ export function readJobForm(fd) {
     title: String(fd.get("title") || "").trim(), teamId: fd.get("teamId"), propertyId: fd.get("propertyId"),
     assigneeUid: fd.get("assigneeUid"), due: fd.get("due"), priority: fd.get("priority"),
     notes: String(fd.get("notes") || "").trim(), checklist: A.checklistFrom(tpl),
+    // Left undefined for people who can't see equipment, so editing a job doesn't clear its unit.
+    equipmentId: !canSeeEquipment() ? undefined : fd.get("teamId") === shopTeamId() ? fd.get("equipmentId") || "" : "",
   };
+}
+
+// Vehicle / equipment picker: only for shop jobs, and only for people who can see the equipment list.
+function unitOptions(selected) {
+  const units = [...S.equipment.values()].sort((a, b) => unitLabel(a).localeCompare(unitLabel(b), undefined, { numeric: true }));
+  return `<option value="">None</option>` + units.map((u) => `<option value="${esc(u.id)}" ${u.id === selected ? "selected" : ""}>${esc(unitLabel(u))}</option>`).join("");
+}
+function equipmentField(team, selected) {
+  if (!canSeeEquipment()) return "";
+  return `<label class="lbl" id="jEquipWrap" ${team === shopTeamId() ? "" : "hidden"}>Vehicle / equipment
+    <select class="in" id="jEquip" name="equipmentId">${unitOptions(selected)}</select>
+    ${S.equipment.size ? "" : `<span class="hint">No units yet. Add them under More → Equipment.</span>`}</label>`;
+}
+function readingLine(u) {
+  if (!u || u.reading == null) return "";
+  return `<div class="muted small">${Number(u.reading).toLocaleString()} ${u.meter === "hours" ? "hrs" : "mi"} · ${fmtDate(u.readingAt)}</div>`;
 }
 // Refresh the assignee list when the team changes.
 export function wireJobForm(form) {
@@ -217,6 +237,8 @@ export function wireJobForm(form) {
   if (!teamSel || !who) return;
   teamSel.addEventListener("change", () => {
     const t = teamSel.value;
+    const ew = form.querySelector("#jEquipWrap");
+    if (ew) ew.hidden = t !== shopTeamId();
     const staff = [...S.people.values()].filter((p) => p.active !== false && p.role !== "requester" && (p.role === "owner" || (p.teams || []).includes(t)));
     who.innerHTML = `<option value="">Unassigned</option>` + staff.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("");
   });

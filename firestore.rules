@@ -94,6 +94,16 @@ service cloud.firestore {
       }
     }
 
+    // ---- Vehicles and equipment ----
+    // Each unit belongs to the shop team (teamId). Shop members and the owner see and edit units;
+    // shop managers and the owner can delete them.
+    match /equipment/{id} {
+      allow read: if inTeam(resource.data.teamId);
+      allow create: if inTeam(request.resource.data.teamId);
+      allow update: if inTeam(resource.data.teamId) && request.resource.data.teamId == resource.data.teamId;
+      allow delete: if mgrOf(resource.data.teamId);
+    }
+
     // ---- Time ----
     // One entry per stretch of work, always tied to a job.
     match /time/{id} {
