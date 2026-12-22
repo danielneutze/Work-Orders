@@ -102,7 +102,7 @@ export function teamView() {
 
   h += `<section class="panel"><h3>People</h3><div class="rows">${people.map((p) => `<div class="r"><span>${esc(p.name)}${p.active === false ? ` <span class="pill s-done">Off</span>` : ""}
       <small>${esc(ROLES[p.role] || p.role)} · ${p.role === "owner" ? "All teams" : (p.teams || []).map(teamName).join(", ") || "No team"} · ${esc(p.phone ? prettyPhone(p.phone) : p.email || "")}</small></span>
-      ${p.role !== "owner" ? `<button class="btn sm" data-act="edit-person" data-id="${esc(p.id)}">Edit</button>` : ""}</div>`).join("")}</div></section>`;
+      ${p.id !== S.user.uid ? `<button class="btn sm" data-act="edit-person" data-id="${esc(p.id)}">Edit</button>` : `<span class="muted small">You</span>`}</div>`).join("")}</div></section>`;
 
   if (pending.length) h += `<section class="panel"><h3>Waiting to sign in</h3><div class="rows">${pending.map(([k, i]) => `<div class="r"><span>${esc(i.name)}
       <small>${esc(ROLES[i.role] || i.role)} · ${(i.teams || []).map(teamName).join(", ") || "No team"} · ${esc(k.startsWith("+") ? prettyPhone(k) : k)}</small></span>
@@ -119,9 +119,12 @@ export function teamView() {
 
 function personFields(cur = {}) {
   const teams = [...S.teams.values()].sort((a, b) => a.name.localeCompare(b.name));
-  return `<label class="lbl">Role<select class="in" id="peRole" name="role">${["tech", "manager", "requester"].map((r) => `<option value="${r}" ${cur.role === r ? "selected" : ""}>${ROLES[r]}</option>`).join("")}</select></label>
+  // Only the owner sees this form, so only the owner can make someone else an owner.
+  const roles = ["tech", "manager", "requester", "owner"];
+  return `<label class="lbl">Role<select class="in" id="peRole" name="role">${roles.map((r) => `<option value="${r}" ${cur.role === r ? "selected" : ""}>${ROLES[r]}</option>`).join("")}</select>
+    <span class="hint">Owners see and manage everything on every team. Use it for a second login of your own, or a business partner.</span></label>
     <fieldset class="lbl"><legend>Teams</legend><div class="checks">${teams.map((t) => `<label class="check-inline"><input type="checkbox" name="teams" value="${esc(t.id)}" ${(cur.teams || []).includes(t.id) ? "checked" : ""}> ${esc(t.name)}</label>`).join("")}</div>
-    <span class="hint">Requesters don't need a team.</span></fieldset>`;
+    <span class="hint">Requesters and owners don't need a team.</span></fieldset>`;
 }
 
 export async function onAdminClick(t) {
@@ -147,8 +150,8 @@ export async function onAdminClick(t) {
           const email = String(fd.get("email") || "").trim().toLowerCase();
           if (!phone && !email) throw new Error("Enter a 10-digit mobile number or an email.");
           const role = fd.get("role");
-          const teams = role === "requester" ? [] : fd.getAll("teams");
-          if (role !== "requester" && !teams.length) throw new Error("Pick at least one team.");
+          const teams = role === "requester" || role === "owner" ? [] : fd.getAll("teams");
+          if (role !== "requester" && role !== "owner" && !teams.length) throw new Error("Pick at least one team.");
           await A.invite({ key: phone || email, name: String(fd.get("name")).trim(), role, teams });
           toast("Added. They can sign in now.");
         },
@@ -160,7 +163,7 @@ export async function onAdminClick(t) {
             <label class="check-row" for="peActive"><span>Can sign in</span><input type="checkbox" id="peActive" name="active" ${p.active !== false ? "checked" : ""}></label>`,
           onSubmit: async (fd) => {
             const role = fd.get("role");
-            const teams = role === "requester" ? [] : fd.getAll("teams");
+            const teams = role === "requester" || role === "owner" ? [] : fd.getAll("teams");
             await A.updatePerson(id, { name: String(fd.get("name")).trim(), role, teams, active: fd.get("active") === "on" });
           },
         }); return true;
