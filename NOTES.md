@@ -46,7 +46,8 @@ the role and teams match the invite.
 - `teams/{id}`: name (`maintenance`, `construction`, `ranch`, `shop`)
 - `properties/{id}`: name, address, info (crew-visible notes: shutoffs, filter sizes...)
 - `checklists/{id}`: name, teamId?, propertyId?, items[] (lines starting `#` are section headers)
-- `jobs/{id}`: number, title, teamId, propertyId, assigneeUid/Name, status (open|progress|parts|done),
+- `jobs/{id}`: number, title, teamId, propertyId, assigneeUids[] + assigneeNames[] (several people; assigneeUid/assigneeName
+  keep the first uid and the joined names for older code), status (open|progress|parts|done),
   priority, due (YYYY-MM-DD), notes, checklist {name, items[{t,h?,d,by,byName,at}]},
   partsTotal, minutesTotal, filesCount (running totals), requestId, requestPhotos[], timestamps
   - `jobs/{id}/parts/{id}`: name, qty, cost, by, byName, at

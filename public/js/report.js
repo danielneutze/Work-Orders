@@ -76,7 +76,7 @@ export function buildReport(data, opts = {}) {
   const stale = open.filter((j) => idleDays(j) >= staleDays).sort((a, b) => a.updated - b.updated).map(row);
   const overdue = open.filter((j) => j.due && j.due < today).sort((a, b) => (a.due < b.due ? -1 : 1)).map(row);
   const waitingParts = open.filter((j) => j.status === "parts").sort((a, b) => a.updated - b.updated).map(row);
-  const unassigned = open.filter((j) => !j.assigneeUid).map(row);
+  const unassigned = open.filter((j) => !(j.assigneeUids && j.assigneeUids.length) && !j.assigneeUid).map(row);
   const oldestOpen = open.slice().sort((a, b) => a.created - b.created).slice(0, 10).map(row);
   const slowestDone = doneThisWeek.slice().sort((a, b) => (hoursToDone(b) || 0) - (hoursToDone(a) || 0)).slice(0, 5).map(row);
 
@@ -104,8 +104,10 @@ export function buildReport(data, opts = {}) {
   // By person: jobs finished (as assignee) and hours logged this week.
   const people = new Map();
   const person = (name) => { if (!people.has(name)) people.set(name, { name, completed: 0, minutes: 0, open: 0 }); return people.get(name); };
-  doneThisWeek.forEach((j) => { if (j.assigneeName) person(j.assigneeName).completed++; });
-  open.forEach((j) => { if (j.assigneeName) person(j.assigneeName).open++; });
+  // A job with several people counts for each of them.
+  const names = (j) => (j.assigneeNames && j.assigneeNames.length ? j.assigneeNames : j.assigneeName ? [j.assigneeName] : []);
+  doneThisWeek.forEach((j) => names(j).forEach((n) => person(n).completed++));
+  open.forEach((j) => names(j).forEach((n) => person(n).open++));
   weekTime.forEach((e) => { if (e.name) person(e.name).minutes += e.minutes || 0; });
   const byPerson = [...people.values()].sort((a, b) => b.minutes - a.minutes || b.completed - a.completed);
 

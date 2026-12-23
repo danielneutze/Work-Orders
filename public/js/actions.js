@@ -31,7 +31,7 @@ export async function createJob(f) {
     number: jobNumber(),
     title: f.title, teamId: f.teamId, propertyId: f.propertyId || "",
     ...equipFields(f),
-    assigneeUid: f.assigneeUid || "", assigneeName: f.assigneeUid ? personName(f.assigneeUid) : "",
+    ...assignFields(f),
     due: f.due || "", priority: f.priority || "normal", notes: f.notes || "",
     status: "open",
     checklist: f.checklist || null,
@@ -47,11 +47,19 @@ export async function createJob(f) {
 export async function editJob(id, f) {
   await updateDoc(doc(db, "jobs", id), {
     title: f.title, teamId: f.teamId, propertyId: f.propertyId || "",
-    assigneeUid: f.assigneeUid || "", assigneeName: f.assigneeUid ? personName(f.assigneeUid) : "",
+    ...assignFields(f),
     due: f.due || "", priority: f.priority || "normal", notes: f.notes || "",
     ...equipFields(f),
     updatedAt: serverTimestamp(),
   });
+}
+
+// Several people can be assigned to one job. assigneeUid/assigneeName stay filled
+// (first person, and everyone's names joined) so older screens and reports keep working.
+function assignFields(f) {
+  const uids = [...new Set((f.assigneeUids || (f.assigneeUid ? [f.assigneeUid] : [])).filter(Boolean))];
+  const names = uids.map((u) => personName(u) || "Someone");
+  return { assigneeUids: uids, assigneeUid: uids[0] || "", assigneeNames: names, assigneeName: names.join(", ") };
 }
 
 // A shop job can point at one vehicle or piece of equipment. The label is copied
@@ -208,7 +216,7 @@ export async function acceptRequest(req, f) {
   const first = req.text.split(/\n/)[0].trim();
   const jobId = await createJob({
     title: f.title || (first.length > 70 ? first.slice(0, 67) + "…" : first),
-    teamId: f.teamId, propertyId: f.propertyId ?? req.propertyId, assigneeUid: f.assigneeUid, due: f.due,
+    teamId: f.teamId, propertyId: f.propertyId ?? req.propertyId, assigneeUids: f.assigneeUids, due: f.due,
     equipmentId: f.equipmentId !== undefined ? f.equipmentId : req.equipmentId || "",
     priority: req.urgency === "urgent" ? "urgent" : "normal",
     notes: `Request from ${req.byName}${req.guests ? " (guests staying)" : ""}:\n${req.text}${f.notes ? `\n\n${f.notes}` : ""}`,

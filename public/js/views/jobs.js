@@ -31,7 +31,7 @@ export function jobsView() {
   let all = [...S.jobs.values()];
   if (view.team) all = all.filter((j) => j.teamId === view.team);
   const open = all.filter((j) => j.status !== "done");
-  const mine = open.filter((j) => j.assigneeUid === uid);
+  const mine = open.filter((j) => assignedUids(j).includes(uid));
   const list = view.filter === "mine" ? mine : view.filter === "done" ? all.filter((j) => j.status === "done") : open;
   list.sort((a, b) => {
     if (view.filter === "done") return (b.completedAt?.seconds || 0) - (a.completedAt?.seconds || 0);
@@ -198,18 +198,30 @@ export function jobForm(j = {}, preset = {}) {
     <div class="grid2"><label class="lbl">Team<select class="in" id="jTeam" name="teamId" required>${teams.map((t) => `<option value="${esc(t)}" ${t === team ? "selected" : ""}>${esc(teamName(t))}</option>`).join("")}</select></label>
     <label class="lbl">Property<select class="in" id="jProp" name="propertyId"><option value="">None</option>${props.map((p) => `<option value="${esc(p.id)}" ${p.id === (j.propertyId || preset.propertyId) ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label></div>
     ${equipmentField(team, j.equipmentId || preset.equipmentId)}
-    <div class="grid2"><label class="lbl">Assigned to<select class="in" id="jWho" name="assigneeUid"><option value="">Unassigned</option>
-      ${staffFor(team).map((p) => `<option value="${esc(p.id)}" ${p.id === j.assigneeUid ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>
-    <label class="lbl">Due date<input class="in" id="jDue" type="date" name="due" value="${esc(j.due || preset.due || "")}"></label></div>
-    <div class="grid2"><label class="lbl">Priority<select class="in" id="jPri" name="priority"><option value="normal">Normal</option><option value="urgent" ${(j.priority || preset.priority) === "urgent" ? "selected" : ""}>Urgent</option></select></label>
-    ${j.id ? "<span></span>" : `<label class="lbl">Checklist<select class="in" id="jList" name="listId"><option value="">None</option>${lists.map((l) => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join("")}</select></label>`}</div>
+    <fieldset class="lbl"><legend>Assigned to</legend><div class="checks who" id="jWho">${whoChecks(team, assignedUids(j))}</div>
+      <span class="hint">Pick everyone working this job. Leave empty if nobody's on it yet.</span></fieldset>
+    <div class="grid2"><label class="lbl">Due date<input class="in" id="jDue" type="date" name="due" value="${esc(j.due || preset.due || "")}"></label>
+    <label class="lbl">Priority<select class="in" id="jPri" name="priority"><option value="normal">Normal</option><option value="urgent" ${(j.priority || preset.priority) === "urgent" ? "selected" : ""}>Urgent</option></select></label></div>
+    ${j.id ? "" : `<label class="lbl">Checklist<select class="in" id="jList" name="listId"><option value="">None</option>${lists.map((l) => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join("")}</select></label>`}
     <label class="lbl">Notes<textarea class="in" id="jNotes" name="notes" placeholder="What's wrong, access instructions, what you found">${esc(j.notes || preset.notes || "")}</textarea></label>`;
+}
+// Everyone assigned to a job. Older jobs stored a single assigneeUid.
+export const assignedUids = (j) => (j && j.assigneeUids && j.assigneeUids.length ? j.assigneeUids : j && j.assigneeUid ? [j.assigneeUid] : []);
+function staffOn(team) {
+  return [...S.people.values()]
+    .filter((p) => p.active !== false && p.role !== "requester" && (p.role === "owner" || (p.teams || []).includes(team)))
+    .sort((a, b) => (a.role === "owner") - (b.role === "owner") || a.name.localeCompare(b.name));
+}
+function whoChecks(team, selected = []) {
+  const staff = staffOn(team);
+  if (!staff.length) return `<span class="hint">No one is on this team yet. Add people under More → Team and people.</span>`;
+  return staff.map((p) => `<label class="check-inline"><input type="checkbox" name="assigneeUids" value="${esc(p.id)}" ${selected.includes(p.id) ? "checked" : ""}> ${esc(p.name)}</label>`).join("");
 }
 export function readJobForm(fd) {
   const tpl = fd.get("listId") ? S.lists.get(fd.get("listId")) : null;
   return {
     title: String(fd.get("title") || "").trim(), teamId: fd.get("teamId"), propertyId: fd.get("propertyId"),
-    assigneeUid: fd.get("assigneeUid"), due: fd.get("due"), priority: fd.get("priority"),
+    assigneeUids: fd.getAll("assigneeUids"), due: fd.get("due"), priority: fd.get("priority"),
     notes: String(fd.get("notes") || "").trim(), checklist: A.checklistFrom(tpl),
     // Left undefined for people who can't see equipment, so editing a job doesn't clear its unit.
     equipmentId: !canSeeEquipment() ? undefined : fd.get("teamId") === shopTeamId() ? fd.get("equipmentId") || "" : "",
@@ -239,8 +251,9 @@ export function wireJobForm(form) {
     const t = teamSel.value;
     const ew = form.querySelector("#jEquipWrap");
     if (ew) ew.hidden = t !== shopTeamId();
-    const staff = [...S.people.values()].filter((p) => p.active !== false && p.role !== "requester" && (p.role === "owner" || (p.teams || []).includes(t)));
-    who.innerHTML = `<option value="">Unassigned</option>` + staff.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("");
+    // Keep anyone already ticked who is also on the new team.
+    const keep = [...who.querySelectorAll("input:checked")].map((x) => x.value);
+    who.innerHTML = whoChecks(t, keep);
   });
 }
 
