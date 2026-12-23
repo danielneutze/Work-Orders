@@ -223,3 +223,4 @@ details summary { cursor: pointer; font-weight: 600; color: var(--accent); }
 .rows .r.rowlink { color: var(--ink); text-decoration: none; }
 .rows .r .right { text-align: right; white-space: nowrap; }
 .unit-line { margin: 0; font-weight: 600; }
+.report-frame { width: 100%; height: 900px; border: 1px solid var(--line); border-radius: 10px; background: #eef2f5; }

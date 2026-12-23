@@ -101,3 +101,15 @@ Everyone signed in can read the unit list, so anyone can pick a vehicle when rep
 (request form → team "Mechanic shop" → Vehicle / equipment). Only the owner and members of the shop team
 (`SHOP_TEAM` in config.js, default `shop`) get the Equipment screens (history, costs, VIN) and can add or edit units.
 Shop crew get an Equipment tab; the owner finds it under More.
+
+## Weekly report email
+
+- Settings live in Firestore `settings/report` (enabled, recipients[], day 0–6, staleDays, lastSentAt) and are
+  edited in the app under More → Reports (owner only). The same screen previews the email.
+- The report logic is `public/js/report.js` (no browser or Firebase imports), shared by the app preview and
+  `scripts/weekly-report.mjs`.
+- `.github/workflows/weekly-report.yml` runs daily at 12:00 UTC (~6 AM Central) and sends only on the chosen day.
+  Actions → Weekly report → Run workflow sends right away (options: dry run, send only to one address).
+- Sending uses SMTP. GitHub secrets: `SMTP_HOST`, `SMTP_PORT` (587 or 465), `SMTP_USER`, `SMTP_PASS`,
+  optional `REPORT_FROM` (e.g. `Minits Work Orders <reports@minitstx.com>`). It reads Firestore with the
+  same `FIREBASE_SERVICE_ACCOUNT` key the deploy uses.

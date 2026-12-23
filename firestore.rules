@@ -105,6 +105,11 @@ service cloud.firestore {
       allow delete: if mgrOf(resource.data.teamId);
     }
 
+    // ---- App settings (weekly report: recipients, day). Owner only. ----
+    match /settings/{id} {
+      allow read, write: if isOwner();
+    }
+
     // ---- Time ----
     // One entry per stretch of work, always tied to a job.
     match /time/{id} {

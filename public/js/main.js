@@ -9,6 +9,7 @@ import * as Time from "./views/time.js";
 import * as Req from "./views/requests.js";
 import * as Admin from "./views/admin.js";
 import * as Equip from "./views/equipment.js";
+import * as Reports from "./views/reports.js";
 
 const root = document.getElementById("root");
 let shell = null; // { main, nav }
@@ -42,6 +43,7 @@ function moreView() {
       ${canSeeEquipment() ? `<a href="#/equipment">Equipment</a>` : ""}
       <a href="#/properties">Properties</a>
       <a href="#/checklists">Checklists</a>
+      ${isOwner() ? `<a href="#/reports">Reports and weekly email</a>` : ""}
       ${isOwner() ? `<a href="#/team">Team and people</a>` : ""}
       ${!isMgr() ? "" : `<a href="#/report">Submit a request</a>`}
     </nav>
@@ -58,6 +60,7 @@ function screen() {
     case "time": return Time.timeView();
     case "inbox": return isMgr() ? Req.inboxView() : Jobs.jobsView();
     case "report": return Req.requestFormView();
+    case "reports": return Reports.reportsView();
     case "equipment": return Equip.equipmentView();
     case "unit": return Equip.unitView(r.id);
     case "checklists": return Admin.checklistsView();
@@ -83,7 +86,7 @@ function navHtml() {
   const hasEquipTab = items0.some((i) => i.k === "equipment");
   const active = r.view === "job" ? "jobs"
     : ["equipment", "unit"].includes(r.view) ? (hasEquipTab ? "equipment" : "more")
-    : ["properties", "checklists", "team"].includes(r.view) ? "more" : r.view;
+    : ["properties", "checklists", "team", "reports"].includes(r.view) ? "more" : r.view;
   const items = routes();
   if (items.length < 2) return "";
   return `<div class="in" style="grid-template-columns:repeat(${items.length},1fr)">${items.map((i) => `<a href="#/${i.k}" ${active === i.k || (!r.view && i.k === items[0].k) ? `aria-current="page"` : ""}>
@@ -107,7 +110,7 @@ function render(force) {
   const so = document.getElementById("signOut");
   if (so) so.onclick = () => { stopAll(); Admin.stopAdmin(); signOut(auth); };
 }
-[Jobs, Time, Req, Admin, Equip].forEach((m) => m.setRerender((force) => render(force)));
+[Jobs, Time, Req, Admin, Equip, Reports].forEach((m) => m.setRerender((force) => render(force)));
 onChange(() => render());
 document.addEventListener("focusout", () => setTimeout(() => { if (pending && !typing()) render(); }, 0));
 window.addEventListener("hashchange", () => { closeSheet(); render(true); window.scrollTo(0, 0); });
@@ -133,7 +136,7 @@ document.addEventListener("change", async (e) => {
 document.addEventListener("submit", async (e) => {
   if (e.target.id === "sheetForm" || !shell || !shell.main.contains(e.target)) return;
   e.preventDefault();
-  for (const h of [Jobs.onJobsSubmit, Req.onRequestsSubmit]) if (await h(e.target)) return;
+  for (const h of [Jobs.onJobsSubmit, Req.onRequestsSubmit, Reports.onReportsSubmit]) if (await h(e.target)) return;
 });
 document.addEventListener("input", (e) => { Equip.onEquipmentInput(e.target); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeSheet(); });
@@ -146,7 +149,7 @@ function mountShell() {
 }
 
 onAuthStateChanged(auth, async (user) => {
-  shell = null; stopAll(); Admin.stopAdmin(); closeSheet();
+  shell = null; stopAll(); Admin.stopAdmin(); Reports.resetReports(); closeSheet();
   S.user = user; S.profile = null;
   if (!user) { renderSignIn(root); return; }
   root.innerHTML = `<div class="signin"><p class="signin-sub">Loading…</p></div>`;

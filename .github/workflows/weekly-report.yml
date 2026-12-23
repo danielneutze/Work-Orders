@@ -1,0 +1,66 @@
+name: Weekly report
+
+# Runs every morning around 6 AM Central (12:00 UTC). The script only emails on the day
+# chosen in the app (More → Reports). Use "Run workflow" to send a test right away.
+on:
+  schedule:
+    - cron: "0 12 * * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Send now, whatever the day"
+        type: boolean
+        default: true
+      dry_run:
+        description: "Only build the report (no email)"
+        type: boolean
+        default: false
+      to:
+        description: "Send only to this email (optional, for a test)"
+        type: string
+        default: ""
+
+concurrency:
+  group: weekly-report
+  cancel-in-progress: false
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Load Firebase key
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$SA" ]; then echo "::error::Missing FIREBASE_SERVICE_ACCOUNT secret."; exit 1; fi
+          printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
+
+      - name: Install
+        working-directory: scripts
+        run: |
+          cp ../public/js/report.js report.mjs
+          npm install --no-audit --no-fund --no-save firebase-admin@12.7.0 nodemailer@6.9.16
+
+      - name: Build and send the report
+        working-directory: scripts
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          REPORT_FROM: ${{ secrets.REPORT_FROM }}
+          FORCE: ${{ github.event_name == 'workflow_dispatch' && inputs.force }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+          TO: ${{ inputs.to }}
+        run: node weekly-report.mjs
+
+      - name: Remove key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/sa.json"
