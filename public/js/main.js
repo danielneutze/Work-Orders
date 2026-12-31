@@ -131,7 +131,7 @@ document.addEventListener("click", async (e) => {
   }
 });
 document.addEventListener("change", async (e) => {
-  for (const h of [Jobs.onJobsChange, Req.onRequestsChange]) if (await h(e.target)) return;
+  for (const h of [Jobs.onJobsChange, Req.onRequestsChange, Equip.onEquipmentChange]) if (await h(e.target)) return;
 });
 document.addEventListener("submit", async (e) => {
   if (e.target.id === "sheetForm" || !shell || !shell.main.contains(e.target)) return;

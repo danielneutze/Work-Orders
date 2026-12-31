@@ -11,12 +11,16 @@ const STATUS = [
   { k: "down", label: "Down", cls: "u-down" },
 ];
 const ST = Object.fromEntries(STATUS.map((s) => [s.k, s]));
-const view = { filter: "all", q: "" };
+const view = { filter: "all", q: "", loc: "" };
 let rerender = () => {};
 export function setRerender(fn) { rerender = fn; }
 
 const meterUnit = (u) => (u.meter === "hours" ? "hrs" : "mi");
-const reading = (u) => (u.reading == null ? "" : `${Number(u.reading).toLocaleString()} ${meterUnit(u)}`);
+const hasMeter = (u) => u.meter !== "none";
+const reading = (u) => (u.reading == null || !hasMeter(u) ? "" : `${Number(u.reading).toLocaleString()} ${meterUnit(u)}`);
+// Units away from home base (e.g. Colorado) get a tag so they stand out.
+const isAway = (u) => /colorado/i.test(u.location || "");
+const locTag = (u) => (u.location ? `<span class="${isAway(u) ? "loc-tag away" : "loc-tag"}">${esc(u.location)}</span>` : "");
 const unitJobs = (id) => [...S.jobs.values()].filter((j) => j.equipmentId === id);
 const sortUnits = (a, b) => unitLabel(a).localeCompare(unitLabel(b), undefined, { numeric: true });
 
@@ -27,15 +31,18 @@ export function equipmentView() {
   const openJobs = (id) => unitJobs(id).filter((j) => j.status !== "done");
   const counts = { all: all.length, shop: all.filter((u) => u.status === "shop").length, down: all.filter((u) => u.status === "down").length };
   let list = view.filter === "all" ? all : all.filter((u) => u.status === view.filter);
+  const locs = [...new Set(all.map((u) => (u.location || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  if (view.loc) list = list.filter((u) => (u.location || "").toLowerCase() === view.loc);
   if (view.q) {
     const q = view.q.toLowerCase();
-    list = list.filter((u) => [u.unit, u.name, u.type, u.make, u.model, u.vin, u.plate].join(" ").toLowerCase().includes(q));
+    list = list.filter((u) => [u.unit, u.name, u.type, u.make, u.model, u.vin, u.plate, u.location].join(" ").toLowerCase().includes(q));
   }
   let h = `<div class="row between"><div><p class="eyebrow">${esc(teamName(shopTeamId()))}</p><h2>Equipment</h2></div>
     <button class="btn primary" data-act="new-unit">+ Add unit</button></div>`;
   if (!all.length) return h + `<div class="empty"><p>Add each truck, trailer, tractor, mower and machine the shop works on. Then pick the unit when you create a shop work order, and every repair, part and hour builds up its history.</p></div>`;
   h += `<div class="row wrap"><div class="chips" role="group" aria-label="Show">
-    ${[["all", `All · ${counts.all}`], ["shop", `In shop · ${counts.shop}`], ["down", `Down · ${counts.down}`]].map(([k, l]) => `<button class="chip" data-act="unit-filter" data-v="${k}" aria-pressed="${view.filter === k}">${l}</button>`).join("")}</div></div>
+    ${[["all", `All · ${counts.all}`], ["shop", `In shop · ${counts.shop}`], ["down", `Down · ${counts.down}`]].map(([k, l]) => `<button class="chip" data-act="unit-filter" data-v="${k}" aria-pressed="${view.filter === k}">${l}</button>`).join("")}</div>
+    ${locs.length > 1 ? `<select class="in sm" id="unitLoc" aria-label="Location"><option value="">All locations</option>${locs.map((l) => `<option value="${esc(l.toLowerCase())}" ${view.loc === l.toLowerCase() ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>` : ""}</div>
     ${all.length > 8 ? `<input class="in" id="unitSearch" type="search" placeholder="Search unit #, make, VIN, plate" value="${esc(view.q)}" aria-label="Search equipment">` : ""}`;
   if (!list.length) return h + `<div class="empty"><p>Nothing matches.</p></div>`;
   return h + `<div class="list">${list.map((u) => {
@@ -44,7 +51,7 @@ export function equipmentView() {
     return `<a class="ticket ${st.cls}" href="#/unit/${esc(u.id)}">
       <div class="t-head"><span class="mono muted">${esc(u.unit || "")}${u.type ? ` · ${esc(u.type)}` : ""}</span><span class="pill ${st.cls}">${st.label}</span></div>
       <div class="t-title">${esc(u.name || u.unit || "Unit")}</div>
-      <div class="t-meta">${reading(u) ? `<span class="num">${reading(u)}</span>` : ""}${u.usedBy ? `<span>${esc(teamName(u.usedBy))}</span>` : ""}
+      <div class="t-meta">${locTag(u)}${reading(u) ? `<span class="num">${reading(u)}</span>` : ""}${u.usedBy ? `<span>${esc(teamName(u.usedBy))}</span>` : ""}
         ${open.length ? `<span class="warn">${open.length} open job${open.length > 1 ? "s" : ""}</span>` : ""}</div></a>`;
   }).join("")}</div>`;
 }
@@ -62,16 +69,16 @@ export function unitView(id) {
   const fact = (label, val) => (val ? `<div><dt>${label}</dt><dd>${esc(val)}</dd></div>` : "");
 
   let h = `<div class="row between"><a href="#/equipment" class="btn ghost">← Equipment</a><button class="btn sm" data-act="edit-unit" data-id="${esc(id)}">Edit</button></div>
-    <div><span class="mono muted">${esc(u.unit || "")}${u.type ? ` · ${esc(u.type)}` : ""}</span><h2 class="job-title">${esc(u.name || u.unit)}</h2></div>
+    <div><span class="mono muted">${esc(u.unit || "")}${u.type ? ` · ${esc(u.type)}` : ""}</span><h2 class="job-title">${esc(u.name || u.unit)}</h2>${u.location ? `<div style="margin-top:6px">${locTag(u)}</div>` : ""}</div>
     <div class="seg seg3col" role="group" aria-label="Status">${STATUS.map((s) => `<button class="${s.cls}" data-act="unit-status" data-id="${esc(id)}" data-v="${s.k}" aria-pressed="${(u.status || "running") === s.k}">${s.label}</button>`).join("")}</div>
-    <section class="panel">
+    ${!hasMeter(u) ? "" : `<section class="panel">
       <div class="row between"><div><p class="lbl">${u.meter === "hours" ? "Hour meter" : "Odometer"}</p>
         <p class="big2 num" style="margin:0">${u.reading == null ? "Not logged" : reading(u)}</p>
         ${u.readingAt ? `<p class="muted small" style="margin:0">Logged ${fmtDate(u.readingAt)}${u.readingByName ? ` by ${esc(u.readingByName)}` : ""}</p>` : ""}</div>
         <button class="btn" data-act="log-reading" data-id="${esc(id)}">Update</button></div>
-    </section>
+    </section>`}
     ${(() => {
-      const facts = fact("Make", u.make) + fact("Model", u.model) + fact("Year", u.year) + fact("Used by", u.usedBy ? teamName(u.usedBy) : "") + fact("VIN / serial", u.vin) + fact("Plate", u.plate);
+      const facts = fact("Make", u.make) + fact("Model", u.model) + fact("Year", u.year) + fact("Used by", u.usedBy ? teamName(u.usedBy) : "") + fact("Location / driver", u.location) + fact("VIN / serial", u.vin) + fact("Plate", u.plate);
       return facts || u.notes ? `<section class="panel">${facts ? `<dl class="facts">${facts}</dl>` : ""}
         ${u.notes ? `<div><h3>Notes</h3><p class="notes">${esc(u.notes)}</p></div>` : ""}</section>` : "";
     })()}
@@ -103,15 +110,17 @@ function unitSheet(id) {
       <label class="lbl">Model<input class="in" id="uModel" name="model" value="${esc(u.model || "")}" placeholder="F-250"></label></div>
       <div class="grid2"><label class="lbl">VIN / serial #<input class="in" id="uVin" name="vin" value="${esc(u.vin || "")}" autocapitalize="characters"></label>
       <label class="lbl">Plate<input class="in" id="uPlate" name="plate" value="${esc(u.plate || "")}" autocapitalize="characters"></label></div>
-      <div class="grid2"><label class="lbl">Tracks<select class="in" id="uMeter" name="meter"><option value="miles" ${u.meter !== "hours" ? "selected" : ""}>Miles</option><option value="hours" ${u.meter === "hours" ? "selected" : ""}>Engine hours</option></select></label>
+      <div class="grid2"><label class="lbl">Tracks<select class="in" id="uMeter" name="meter"><option value="miles" ${u.meter !== "hours" ? "selected" : ""}>Miles</option><option value="hours" ${u.meter === "hours" ? "selected" : ""}>Engine hours</option><option value="none" ${u.meter === "none" ? "selected" : ""}>Nothing (trailer, attachment)</option></select></label>
       ${id ? `<label class="lbl">Used by<select class="in" id="uUsedBy" name="usedBy"><option value="">Shared</option>${teams.map((t) => `<option value="${esc(t.id)}" ${t.id === u.usedBy ? "selected" : ""}>${esc(t.name)}</option>`).join("")}</select></label>`
         : `<label class="lbl">Current reading<input class="in" id="uReading" name="reading" inputmode="decimal" placeholder="Odometer or hours"></label>`}</div>
       ${id ? "" : `<label class="lbl">Used by<select class="in" id="uUsedBy" name="usedBy"><option value="">Shared</option>${teams.map((t) => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join("")}</select></label>`}
+      <label class="lbl">Location / driver<input class="in" id="uLoc" name="location" list="unitLocs" value="${esc(u.location || "")}" placeholder="e.g. Ranch, Colorado, or who drives it">
+        <datalist id="unitLocs">${[...new Set([...S.equipment.values()].map((x) => x.location).filter(Boolean))].map((l) => `<option value="${esc(l)}">`).join("")}</datalist></label>
       <label class="lbl">Notes<textarea class="in" id="uNotes" name="notes" placeholder="Oil type, filter numbers, tire size, known issues">${esc(u.notes || "")}</textarea></label>`,
     onSubmit: async (fd) => {
       const v = (k) => String(fd.get(k) || "").trim();
       const data = { unit: v("unit"), type: v("type"), name: v("name"), year: v("year"), make: v("make"), model: v("model"),
-        vin: v("vin").toUpperCase(), plate: v("plate").toUpperCase(), meter: v("meter") || "miles", usedBy: v("usedBy"), notes: v("notes") };
+        vin: v("vin").toUpperCase(), plate: v("plate").toUpperCase(), meter: v("meter") || "miles", usedBy: v("usedBy"), location: v("location"), notes: v("notes") };
       if (!data.name) data.name = [data.year, data.make, data.model].filter(Boolean).join(" ");
       if (!id) {
         const r = v("reading").replace(/[^\d.]/g, "");
@@ -164,6 +173,12 @@ export async function onEquipmentClick(t) {
     }
   } catch (x) { toast(errorText(x)); return true; }
   return false;
+}
+
+export function onEquipmentChange(t) {
+  if (t.id !== "unitLoc") return false;
+  view.loc = t.value; t.blur(); rerender(true);
+  return true;
 }
 
 let searchTimer = null;
