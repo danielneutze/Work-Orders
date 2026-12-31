@@ -4,7 +4,7 @@
 //   GOOGLE_APPLICATION_CREDENTIALS  Firebase service account key (set by the workflow)
 //   MODE=list    print the units already in the app (unit #, name, VIN, plate)
 //   MODE=import  add the units in DATA; a unit whose number already exists is updated, not duplicated
-//   DATA         base64 of gzipped JSON: [{ unit, type, name, year, make, model, vin, plate, meter, reading, usedBy, location, notes }]
+//   DATA         base64 of gzipped JSON: [{ matchUnit?, unit, type, name, year, make, model, vin, plate, meter, reading, usedBy, location, notes }]
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { initializeApp, cert } from "firebase-admin/app";
@@ -48,7 +48,8 @@ for (const r of rows) {
     meter: r.meter || "miles", usedBy: r.usedBy || "", location: r.location || "", notes: r.notes || "",
     updatedAt: FieldValue.serverTimestamp(),
   };
-  const hit = byUnit.get(norm(r.unit));
+  // matchUnit lets a row rename an existing unit (e.g. "328" becomes "328/431").
+  const hit = byUnit.get(norm(r.matchUnit || r.unit));
   if (hit) {
     // Keep status and readings people already logged; fill in everything else.
     if (r.reading != null && hit.reading == null) Object.assign(fields, { reading: r.reading, readingAt: now, readingByName: "Imported" });
