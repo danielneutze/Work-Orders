@@ -1,0 +1,41 @@
+name: Equipment import
+
+# Bulk add vehicles and equipment, or list what's already in the app. Run by hand only.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "list or import"
+        type: choice
+        options: [list, import]
+        default: list
+      data:
+        description: "Units to import (base64 of gzipped JSON)"
+        type: string
+        default: ""
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Load Firebase key
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
+      - name: Install
+        working-directory: scripts
+        run: npm install --no-audit --no-fund --no-save firebase-admin@12.7.0
+      - name: Run
+        working-directory: scripts
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
+          MODE: ${{ inputs.mode }}
+          DATA: ${{ inputs.data }}
+        run: node equipment-import.mjs
+      - name: Remove key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/sa.json"
