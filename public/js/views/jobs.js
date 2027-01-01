@@ -122,7 +122,10 @@ function checklistSection(j, mgr) {
   let h = `<section class="panel"><div class="row between"><h3>Checklist</h3>`;
   if (!j.checklist) {
     h += `</div>`;
-    const lists = [...S.lists.values()].filter((l) => !l.teamId || l.teamId === j.teamId);
+    if (j.teamId === shopTeamId() && shopKinds().length) {
+      return h + `<p class="muted" style="margin:0">Pick what this is to add the shop checklist.</p><div class="seg3">${shopKinds().map(([k, l]) => `<button class="btn" data-act="attach-kind" data-id="${esc(j.id)}" data-v="${k}">${l}</button>`).join("")}</div></section>`;
+    }
+    const lists = [...S.lists.values()].filter((l) => !l.shopKind && (!l.teamId || l.teamId === j.teamId));
     if (lists.length && mgr) h += `<div class="row"><select class="in grow" id="attachSel">${lists.map((l) => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join("")}</select><button class="btn" data-act="attach" data-id="${esc(j.id)}">Add</button></div>`;
     else h += `<p class="muted">No checklist on this job.</p>`;
     return h + `</section>`;
@@ -135,7 +138,7 @@ function checklistSection(j, mgr) {
   h += items.map((it, i) => it.h ? `<div class="check-h">${esc(it.t)}</div>` : it.f ? readingItem(j, it, i) :
     `<label class="check ${it.d ? "done" : ""}"><input type="checkbox" data-act="tick" data-id="${esc(j.id)}" data-i="${i}" ${it.d ? "checked" : ""}>
       <span class="ct"><span>${esc(it.t)}</span>${it.d ? `<small>${esc(it.byName || "")} · ${fmtStamp(it.at)}</small>` : ""}</span></label>`).join("");
-  h += `</div>${mgr ? `<button class="link" data-act="detach" data-id="${esc(j.id)}">Remove checklist</button>` : ""}</section>`;
+  h += `</div>${mgr && (j.teamId !== shopTeamId() || isOwner()) ? `<button class="link" data-act="detach" data-id="${esc(j.id)}">Remove checklist</button>` : ""}</section>`;
   return h;
 }
 
@@ -212,7 +215,8 @@ export function jobForm(j = {}, preset = {}) {
       <span class="hint">Pick everyone working this job. Leave empty if nobody's on it yet.</span></fieldset>
     <div class="grid2"><label class="lbl">Due date<input class="in" id="jDue" type="date" name="due" value="${esc(j.due || preset.due || "")}"></label>
     <label class="lbl">Priority<select class="in" id="jPri" name="priority"><option value="normal">Normal</option><option value="urgent" ${(j.priority || preset.priority) === "urgent" ? "selected" : ""}>Urgent</option></select></label></div>
-    ${j.id ? "" : `<label class="lbl">Checklist<select class="in" id="jList" name="listId"><option value="">None</option>${lists.map((l) => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join("")}</select></label>`}
+    ${j.id ? "" : `<label class="lbl" id="jListWrap" ${team === shopTeamId() && shopKinds().length ? "hidden" : ""}>Checklist<select class="in" id="jList" name="listId"><option value="">None</option>${lists.filter((l) => !l.shopKind).map((l) => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join("")}</select></label>
+      ${kindField(team, kindForUnit(S.equipment.get(j.equipmentId || preset.equipmentId)))}`}
     <label class="lbl">Notes<textarea class="in" id="jNotes" name="notes" placeholder="What's wrong, access instructions, what you found">${esc(j.notes || preset.notes || "")}</textarea></label>`;
 }
 // Everyone assigned to a job. Older jobs stored a single assigneeUid.
@@ -227,12 +231,35 @@ function whoChecks(team, selected = []) {
   if (!staff.length) return `<span class="hint">No one is on this team yet. Add people under More → Team and people.</span>`;
   return staff.map((p) => `<label class="check-inline"><input type="checkbox" name="assigneeUids" value="${esc(p.id)}" ${selected.includes(p.id) ? "checked" : ""}> ${esc(p.name)}</label>`).join("");
 }
+// ---- Mechanic Shop checklists: every shop job gets one, picked only by Vehicle / Machine / Trailer ----
+export const SHOP_KINDS = [["vehicle", "Vehicle"], ["machine", "Machine"], ["trailer", "Trailer"]];
+const shopList = (kind) => [...S.lists.values()].find((l) => l.shopKind === kind);
+const shopKinds = () => SHOP_KINDS.filter(([k]) => shopList(k));
+// Best guess from the unit's type; the person can change it.
+export function kindForUnit(u) {
+  if (!u) return "";
+  const t = u.type || "";
+  if (t === "Trailer" || /travel trailer|camper trailer/i.test(u.name || "")) return "trailer";
+  if (["Truck", "Car", "SUV", "Van", "Motorcycle", "RV / camper"].includes(t)) return "vehicle";
+  return "machine";
+}
+function kindField(team, selected) {
+  const kinds = shopKinds();
+  if (!kinds.length) return "";
+  const pick = kinds.some(([k]) => k === selected) ? selected : "";
+  return `<fieldset class="lbl" id="jKindWrap" ${team === shopTeamId() ? "" : "hidden"}><legend>Checklist: what is it?</legend><div class="seg3">
+    ${kinds.map(([k, l]) => `<label class="opt"><input type="radio" name="shopKind" value="${k}" ${k === pick ? "checked" : ""} ${team === shopTeamId() ? "required" : ""}><span>${l}</span></label>`).join("")}</div>
+    <span class="hint">The matching shop checklist is added to the job automatically.</span></fieldset>`;
+}
+
 export function readJobForm(fd) {
-  const tpl = fd.get("listId") ? S.lists.get(fd.get("listId")) : null;
+  const kind = fd.get("teamId") === shopTeamId() ? fd.get("shopKind") : "";
+  const tpl = kind ? shopList(kind) || null : fd.get("listId") ? S.lists.get(fd.get("listId")) : null;
   return {
     title: String(fd.get("title") || "").trim(), teamId: fd.get("teamId"), propertyId: fd.get("propertyId"),
     assigneeUids: fd.getAll("assigneeUids"), due: fd.get("due"), priority: fd.get("priority"),
     notes: String(fd.get("notes") || "").trim(), checklist: A.checklistFrom(tpl),
+    ...(kind ? { shopKind: kind } : {}),
     // Left undefined for people who can't see equipment, so editing a job doesn't clear its unit.
     equipmentId: !canSeeEquipment() ? undefined : fd.get("teamId") === shopTeamId() ? fd.get("equipmentId") || "" : "",
   };
@@ -261,9 +288,20 @@ export function wireJobForm(form) {
     const t = teamSel.value;
     const ew = form.querySelector("#jEquipWrap");
     if (ew) ew.hidden = t !== shopTeamId();
+    const isShop = t === shopTeamId();
+    const kw = form.querySelector("#jKindWrap"), lw = form.querySelector("#jListWrap");
+    if (kw) { kw.hidden = !isShop; kw.querySelectorAll("input").forEach((x) => { x.required = isShop; }); }
+    if (lw) lw.hidden = isShop && !!kw;
     // Keep anyone already ticked who is also on the new team.
     const keep = [...who.querySelectorAll("input:checked")].map((x) => x.value);
     who.innerHTML = whoChecks(t, keep);
+  });
+  // Picking a unit pre-selects Vehicle / Machine / Trailer.
+  const eq = form.querySelector("#jEquip");
+  if (eq) eq.addEventListener("change", () => {
+    const k = kindForUnit(S.equipment.get(eq.value));
+    const r = k && form.querySelector(`input[name="shopKind"][value="${k}"]`);
+    if (r) r.checked = true;
   });
 }
 
@@ -287,6 +325,7 @@ export async function onJobsClick(t, e) {
         wireJobForm(f); return true;
       }
       case "status": if (S.jobs.get(id)?.status !== t.dataset.v) await A.setStatus(id, t.dataset.v); return true;
+      case "attach-kind": { const l = shopList(t.dataset.v); if (l) await A.setChecklist(id, A.checklistFrom(l)); return true; }
       case "attach": { const l = S.lists.get(document.getElementById("attachSel").value); if (l) await A.setChecklist(id, A.checklistFrom(l)); return true; }
       case "detach": confirmTap(t, "Tap again to remove", () => A.setChecklist(id, null).catch((x) => toast(errorText(x)))); return true;
       case "clock-in": await A.clockIn(S.jobs.get(id)); toast("Clocked in"); return true;

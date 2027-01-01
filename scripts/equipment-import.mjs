@@ -36,7 +36,7 @@ if (mode === "checklist") {
   if (!c.name || !Array.isArray(c.items) || !c.items.length) fail("Checklist needs a name and items.");
   const found = (await db.collection("checklists").where("name", "==", c.name).get()).docs[0];
   const ref = found ? found.ref : db.collection("checklists").doc();
-  await ref.set({ name: c.name, teamId: c.teamId ?? (shop ? shop.id : ""), propertyId: "", items: c.items, updatedAt: FieldValue.serverTimestamp() });
+  await ref.set({ name: c.name, teamId: c.teamId ?? (shop ? shop.id : ""), propertyId: "", shopKind: c.shopKind || "", items: c.items, updatedAt: FieldValue.serverTimestamp() });
   notice(`${found ? "Updated" : "Added"} checklist "${c.name}" (${c.items.filter((l) => !l.startsWith("#")).length} items) for team ${c.teamId ?? (shop ? shop.id : "any")}.`);
   process.exit(0);
 }

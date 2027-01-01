@@ -43,7 +43,7 @@ export async function createJob(f) {
     ...assignFields(f),
     due: f.due || "", priority: f.priority || "normal", notes: f.notes || "",
     status: "open",
-    checklist: f.checklist || null,
+    checklist: f.checklist || null, shopKind: f.shopKind || "",
     partsTotal: 0, minutesTotal: 0, filesCount: 0,
     requestId: f.requestId || "", requestPhotos: f.requestPhotos || [], requestedBy: f.requestedBy || "",
     createdAt: serverTimestamp(), createdBy: me(), createdByName: myName(),
@@ -252,7 +252,7 @@ export async function acceptRequest(req, f) {
     equipmentId: f.equipmentId !== undefined ? f.equipmentId : req.equipmentId || "",
     priority: req.urgency === "urgent" ? "urgent" : "normal",
     notes: `Request from ${req.byName}${req.guests ? " (guests staying)" : ""}:\n${req.text}${f.notes ? `\n\n${f.notes}` : ""}`,
-    checklist: f.checklist || null,
+    checklist: f.checklist || null, shopKind: f.shopKind || "",
     requestId: req.id, requestPhotos: req.photos || [], requestedBy: req.by,
   });
   await updateDoc(doc(db, "requests", req.id), { status: "accepted", jobId, handledBy: me(), handledAt: serverTimestamp() });

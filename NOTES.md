@@ -45,7 +45,9 @@ the role and teams match the invite.
 - `invites/{phoneOrEmail}`: name, role, teams[]
 - `teams/{id}`: name (`maintenance`, `construction`, `ranch`, `shop`)
 - `properties/{id}`: name, address, info (crew-visible notes: shutoffs, filter sizes...)
-- `checklists/{id}`: name, teamId?, propertyId?, items[] (lines starting `#` are section headers)
+- `checklists/{id}`: name, teamId?, propertyId?, shopKind? (vehicle|machine|trailer), items[] (lines starting `#` are
+  section headers; a line ending `{A, B}` gets reading boxes). A checklist with shopKind is added automatically to
+  Mechanic Shop jobs: the job form only asks Vehicle / Machine / Trailer (pre-picked from the unit's type).
 - `jobs/{id}`: number, title, teamId, propertyId, assigneeUids[] + assigneeNames[] (several people; assigneeUid/assigneeName
   keep the first uid and the joined names for older code), status (open|progress|parts|done),
   priority, due (YYYY-MM-DD), notes, checklist {name, items[{t,h?,d,by,byName,at}]},

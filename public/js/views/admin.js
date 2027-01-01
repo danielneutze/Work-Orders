@@ -17,7 +17,7 @@ export function checklistsView() {
   return h + `<div class="list">${ls.map((l) => {
     const n = (l.items || []).filter((t) => !t.startsWith("#")).length;
     return `<div class="panel row between"><div class="minw0"><strong>${esc(l.name)}</strong>
-      <div class="muted small">${l.teamId ? esc(teamName(l.teamId)) : "Any team"} · ${l.propertyId ? esc(propName(l.propertyId)) : "Any property"} · ${n} step${n === 1 ? "" : "s"}</div></div>
+      <div class="muted small">${l.shopKind ? `<b class="unit-tag">Automatic · ${esc({ vehicle: "Vehicles", machine: "Machines", trailer: "Trailers" }[l.shopKind])}</b> · ` : ""}${l.teamId ? esc(teamName(l.teamId)) : "Any team"} · ${l.propertyId ? esc(propName(l.propertyId)) : "Any property"} · ${n} step${n === 1 ? "" : "s"}</div></div>
       ${isMgr() ? `<button class="btn sm" data-act="edit-list" data-id="${esc(l.id)}">Edit</button>` : ""}</div>`;
   }).join("")}</div>`;
 }
@@ -30,11 +30,13 @@ function listSheet(id) {
     body: `<label class="lbl">Name<input class="in" id="lName" name="name" required value="${esc(l.name || "")}" placeholder="e.g. Standard turnover"></label>
       <div class="grid2"><label class="lbl">Team<select class="in" id="lTeam" name="teamId"><option value="">Any team</option>${myTeams().map((t) => `<option value="${esc(t)}" ${t === l.teamId ? "selected" : ""}>${esc(teamName(t))}</option>`).join("")}</select></label>
       <label class="lbl">Property<select class="in" id="lProp" name="propertyId"><option value="">Any property</option>${props.map((p) => `<option value="${esc(p.id)}" ${p.id === l.propertyId ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label></div>
+      <label class="lbl">Automatic on Mechanic Shop jobs<select class="in" id="lShop" name="shopKind"><option value="">No, pick it by hand</option>${[["vehicle", "Vehicles"], ["machine", "Machines"], ["trailer", "Trailers"]].map(([k, n]) => `<option value="${k}" ${l.shopKind === k ? "selected" : ""}>Yes, for ${n}</option>`).join("")}</select>
+        <span class="hint">Every shop job gets the checklist for the kind picked on the job. Only one checklist per kind.</span></label>
       <label class="lbl">Steps<span class="hint">One step per line. Start a line with # for a section, like "# Kitchen". To add boxes for readings, end a line with the box names in braces, like "Pad thickness % {LF, RF, LR, RR}".</span>
       <textarea class="in tall" id="lItems" name="items" required placeholder="# Kitchen&#10;Run dishwasher and empty&#10;Wipe counters&#10;# Bathrooms&#10;Restock toilet paper">${esc((l.items || []).join("\n"))}</textarea></label>
       <label class="lbl">Or load a .txt / .csv file<input class="in" type="file" id="lFile" accept=".txt,.csv,text/plain,text/csv"></label>`,
     onSubmit: (fd) => A.saveChecklist(id, {
-      name: String(fd.get("name")).trim(), teamId: fd.get("teamId") || "", propertyId: fd.get("propertyId") || "",
+      name: String(fd.get("name")).trim(), teamId: fd.get("teamId") || "", propertyId: fd.get("propertyId") || "", shopKind: fd.get("shopKind") || "",
       items: String(fd.get("items")).split(/\r?\n/).map((s) => s.trim()).filter(Boolean),
     }),
     extra: id ? `<button type="button" class="btn danger" data-act="del-list" data-id="${esc(id)}">Delete</button>` : "",
