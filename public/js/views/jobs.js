@@ -132,11 +132,21 @@ function checklistSection(j, mgr) {
   h += `<span class="muted small">${dn} of ${real.length}</span></div>
     <div class="bar"><i style="width:${real.length ? Math.round((dn / real.length) * 100) : 0}%"></i></div>
     <div><strong>${esc(j.checklist.name)}</strong></div><div>`;
-  h += items.map((it, i) => it.h ? `<div class="check-h">${esc(it.t)}</div>` :
+  h += items.map((it, i) => it.h ? `<div class="check-h">${esc(it.t)}</div>` : it.f ? readingItem(j, it, i) :
     `<label class="check ${it.d ? "done" : ""}"><input type="checkbox" data-act="tick" data-id="${esc(j.id)}" data-i="${i}" ${it.d ? "checked" : ""}>
       <span class="ct"><span>${esc(it.t)}</span>${it.d ? `<small>${esc(it.byName || "")} · ${fmtStamp(it.at)}</small>` : ""}</span></label>`).join("");
   h += `</div>${mgr ? `<button class="link" data-act="detach" data-id="${esc(j.id)}">Remove checklist</button>` : ""}</section>`;
   return h;
+}
+
+// A checklist item with boxes for readings, e.g. brake pad % at each wheel.
+function readingItem(j, it, i) {
+  const pct = /%/.test(it.t);
+  const cid = `ck-${j.id}-${i}`;
+  return `<div class="check ${it.d ? "done" : ""}"><input type="checkbox" id="${cid}" data-act="tick" data-id="${esc(j.id)}" data-i="${i}" ${it.d ? "checked" : ""}>
+    <div class="ct"><label for="${cid}"><span>${esc(it.t)}</span></label>
+      <div class="cl-fields">${it.f.map((k) => `<label class="cl-field"><span>${esc(k)}</span><span class="cl-in"><input class="in" inputmode="decimal" id="cf-${j.id}-${i}-${esc(k)}" data-act="cl-val" data-id="${esc(j.id)}" data-i="${i}" data-f="${esc(k)}" value="${esc((it.v || {})[k] || "")}" aria-label="${esc(it.t)} ${esc(k)}">${pct ? "<em>%</em>" : ""}</span></label>`).join("")}</div>
+      ${it.d ? `<small>${esc(it.byName || "")} · ${fmtStamp(it.at)}</small>` : ""}</div></div>`;
 }
 
 function timeSection(j, d, mgr) {
@@ -315,6 +325,10 @@ export async function onJobsClick(t, e) {
 
 export async function onJobsChange(t) {
   if (t.id === "teamFilter") { view.team = t.value; rerender(); return true; }
+  if (t.dataset.act === "cl-val") {
+    try { await A.setItemValue(t.dataset.id, +t.dataset.i, t.dataset.f, t.value); } catch (x) { toast(errorText(x)); }
+    return true;
+  }
   if (t.dataset.act === "tick") {
     try { await A.tickItem(t.dataset.id, +t.dataset.i, t.checked); } catch (x) { toast(errorText(x)); t.checked = !t.checked; }
     return true;

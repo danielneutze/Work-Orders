@@ -29,6 +29,17 @@ if (mode === "list") {
   process.exit(0);
 }
 
+if (mode === "checklist") {
+  // DATA: { name, items: [lines] } — saved as a checklist for the shop team (same name = updated).
+  let c;
+  try { c = JSON.parse(gunzipSync(Buffer.from(process.env.DATA || "", "base64")).toString("utf8")); } catch (e) { fail(`Couldn't read the data: ${e.message}`); }
+  if (!c.name || !Array.isArray(c.items) || !c.items.length) fail("Checklist needs a name and items.");
+  const found = (await db.collection("checklists").where("name", "==", c.name).get()).docs[0];
+  const ref = found ? found.ref : db.collection("checklists").doc();
+  await ref.set({ name: c.name, teamId: c.teamId ?? (shop ? shop.id : ""), propertyId: "", items: c.items, updatedAt: FieldValue.serverTimestamp() });
+  notice(`${found ? "Updated" : "Added"} checklist "${c.name}" (${c.items.filter((l) => !l.startsWith("#")).length} items) for team ${c.teamId ?? (shop ? shop.id : "any")}.`);
+  process.exit(0);
+}
 if (mode !== "import") fail(`Unknown MODE ${mode}`);
 if (!shop) fail("No shop team found. Create the Mechanic shop team in the app first.");
 let rows;

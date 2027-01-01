@@ -20,8 +20,17 @@ export function checklistFrom(template) {
   if (!template) return null;
   return {
     name: template.name,
-    items: (template.items || []).map((t) => (t.startsWith("#") ? { t: t.replace(/^#+\s*/, ""), h: true } : { t, d: false })),
+    items: (template.items || []).map(parseItem),
   };
+}
+// A checklist line can end with {LF, RF, LR, RR} to add boxes for readings.
+// "# Brakes" is a section heading.
+export function parseItem(line) {
+  if (line.startsWith("#")) return { t: line.replace(/^#+\s*/, ""), h: true };
+  const m = /^(.*?)\s*\{([^}]*)\}\s*$/.exec(line);
+  if (!m) return { t: line, d: false };
+  const f = m[2].split(",").map((x) => x.trim()).filter(Boolean);
+  return f.length ? { t: m[1], d: false, f, v: {} } : { t: m[1], d: false };
 }
 
 // ---------- Jobs ----------
@@ -91,9 +100,32 @@ export async function tickItem(jobId, index, done) {
     const items = job.checklist.items.slice();
     const it = items[index];
     if (!it || it.h) return;
-    items[index] = done ? { t: it.t, d: true, by: me(), byName: myName(), at: Date.now() } : { t: it.t, d: false };
+    // Keep any reading boxes (f) and what was typed in them (v).
+    const keep = { t: it.t, ...(it.f ? { f: it.f, v: it.v || {} } : {}) };
+    items[index] = done ? { ...keep, d: true, by: me(), byName: myName(), at: Date.now() } : { ...keep, d: false };
     const patch = { checklist: { ...job.checklist, items }, updatedAt: serverTimestamp() };
     if (done && job.status === "open") patch.status = "progress";
+    tx.update(r, patch);
+  });
+}
+
+// Save one reading (e.g. LF pad 60%). When every box on the item is filled, it checks itself off.
+export async function setItemValue(jobId, index, field, value) {
+  await runTransaction(db, async (tx) => {
+    const r = doc(db, "jobs", jobId);
+    const snap = await tx.get(r);
+    if (!snap.exists()) return;
+    const job = snap.data();
+    const items = (job.checklist && job.checklist.items || []).slice();
+    const it = items[index];
+    if (!it || it.h || !it.f) return;
+    const v = { ...(it.v || {}), [field]: String(value).trim() };
+    const next = { ...it, v };
+    const full = it.f.every((k) => v[k]);
+    if (full && !it.d) Object.assign(next, { d: true, by: me(), byName: myName(), at: Date.now() });
+    items[index] = next;
+    const patch = { checklist: { ...job.checklist, items }, updatedAt: serverTimestamp() };
+    if (job.status === "open") patch.status = "progress";
     tx.update(r, patch);
   });
 }

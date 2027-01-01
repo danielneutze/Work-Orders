@@ -5,9 +5,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "list or import"
+        description: "list, import, or checklist"
         type: choice
-        options: [list, import]
+        options: [list, import, checklist]
         default: list
       data:
         description: "Units to import (base64 of gzipped JSON)"

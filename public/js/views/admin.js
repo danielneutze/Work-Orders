@@ -30,7 +30,7 @@ function listSheet(id) {
     body: `<label class="lbl">Name<input class="in" id="lName" name="name" required value="${esc(l.name || "")}" placeholder="e.g. Standard turnover"></label>
       <div class="grid2"><label class="lbl">Team<select class="in" id="lTeam" name="teamId"><option value="">Any team</option>${myTeams().map((t) => `<option value="${esc(t)}" ${t === l.teamId ? "selected" : ""}>${esc(teamName(t))}</option>`).join("")}</select></label>
       <label class="lbl">Property<select class="in" id="lProp" name="propertyId"><option value="">Any property</option>${props.map((p) => `<option value="${esc(p.id)}" ${p.id === l.propertyId ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label></div>
-      <label class="lbl">Steps<span class="hint">One step per line. Start a line with # for a section, like "# Kitchen".</span>
+      <label class="lbl">Steps<span class="hint">One step per line. Start a line with # for a section, like "# Kitchen". To add boxes for readings, end a line with the box names in braces, like "Pad thickness % {LF, RF, LR, RR}".</span>
       <textarea class="in tall" id="lItems" name="items" required placeholder="# Kitchen&#10;Run dishwasher and empty&#10;Wipe counters&#10;# Bathrooms&#10;Restock toilet paper">${esc((l.items || []).join("\n"))}</textarea></label>
       <label class="lbl">Or load a .txt / .csv file<input class="in" type="file" id="lFile" accept=".txt,.csv,text/plain,text/csv"></label>`,
     onSubmit: (fd) => A.saveChecklist(id, {
