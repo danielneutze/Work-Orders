@@ -30,14 +30,16 @@ if (mode === "list") {
 }
 
 if (mode === "checklist") {
-  // DATA: { name, items: [lines] } — saved as a checklist for the shop team (same name = updated).
-  let c;
-  try { c = JSON.parse(gunzipSync(Buffer.from(process.env.DATA || "", "base64")).toString("utf8")); } catch (e) { fail(`Couldn't read the data: ${e.message}`); }
+  // DATA: { name, items: [lines], shopKind? } or a list of them — saved as a checklist for the shop team (same name = updated).
+  let cs;
+  try { cs = JSON.parse(gunzipSync(Buffer.from(process.env.DATA || "", "base64")).toString("utf8")); } catch (e) { fail(`Couldn't read the data: ${e.message}`); }
+  for (const c of [].concat(cs)) {
   if (!c.name || !Array.isArray(c.items) || !c.items.length) fail("Checklist needs a name and items.");
   const found = (await db.collection("checklists").where("name", "==", c.name).get()).docs[0];
   const ref = found ? found.ref : db.collection("checklists").doc();
   await ref.set({ name: c.name, teamId: c.teamId ?? (shop ? shop.id : ""), propertyId: "", shopKind: c.shopKind || "", items: c.items, updatedAt: FieldValue.serverTimestamp() });
-  notice(`${found ? "Updated" : "Added"} checklist "${c.name}" (${c.items.filter((l) => !l.startsWith("#")).length} items) for team ${c.teamId ?? (shop ? shop.id : "any")}.`);
+  notice(`${found ? "Updated" : "Added"} checklist "${c.name}" (${c.items.filter((l) => !l.startsWith("#")).length} items) for team ${c.teamId ?? (shop ? shop.id : "any")}${c.shopKind ? `, automatic for ${c.shopKind}` : ""}.`);
+  }
   process.exit(0);
 }
 if (mode !== "import") fail(`Unknown MODE ${mode}`);
